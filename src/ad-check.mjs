@@ -12,12 +12,18 @@ export function leadSection(text, business) {
   const parts = String(text || '').split(/^(?=#{2,3} )/m);
   return parts.find(p => new RegExp(`^-\\s*Folder:\\s*\`?${business}\`?\\s*$`, 'mi').test(p)) || '';
 }
-export function leadAdIds(text, business) {
-  const s = leadSection(text, business);
-  const pageId = s.match(/page id[^0-9\n]{0,6}(\d{6,})/i)?.[1] || '';
-  const adIds = [...new Set([...s.matchAll(/(?:\bad id\s+|ads\/library\/\?id=)(\d{6,})/gi)].map(m => m[1]))];
+export function leadAdIds(text, business) { return adIdsIn(leadSection(text, business)); }
+// Build 27: the ids in any text. "Ad Library page id" wins over a bare "page id" (Ozzie's ads.md also names another
+// page's id); "ad id 123", "ad id: 123" and "Ad id: 123" all count (Lead Finder's new lines use the colon).
+export function adIdsIn(s) {
+  s = String(s || '');
+  const pageId = s.match(/ad library page id[^0-9\n]{0,6}(\d{6,})/i)?.[1] || s.match(/page id[^0-9\n]{0,6}(\d{6,})/i)?.[1] || '';
+  const adIds = [...new Set([...s.matchAll(/(?:\bad id:?\s*|ads\/library\/\?id=)(\d{6,})/gi)].map(m => m[1]))];
   return {pageId, adIds};
 }
+// Build 27: where else a business's page id may be written when its leads entry has none (24 Nov leads file: McCance,
+// Ozzie and Marshall). The first file with a page id gives the ids.
+export const adIdFiles = business => [`leads/ads/${business}/ads.md`, `clients/${business}/current-ads/ad-1.md`, `clients/${business}/current-ads/ad-2.md`, `clients/${business}/current-ads/ad-3.md`, `clients/${business}/facts.md`];
 
 // From the provider's answer: is one of the lead's ads (or, with no ids, any ad of the page) still active?
 export function adsActive(body, adIds = []) {

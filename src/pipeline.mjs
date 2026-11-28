@@ -13,7 +13,7 @@ import {ExtraWorkdays, isWorkday} from './workdays.mjs';
 import {splitDecisions, parseStanding, DEFAULT_STANDING, STANDING_FILE} from './decisions-archive.mjs';
 import {atomicWrite} from './storage-safety.mjs';
 import {AUTO_PICK, chooseCreators, askedHandles, bookRequest, pickReport, minutes} from './auto-pick.mjs';
-import {leadSection, leadAdIds} from './ad-check.mjs';
+import {leadSection, leadAdIds, adIdsIn, adIdFiles} from './ad-check.mjs';
 import {WOW_BOTS, WOW_STEPS, wowVars, verdictLine, choicesProblems, choicesPhotos, choicesFiles, emailProblems, validBusiness, leadsDone, topLeads, chooseLeads, AB_HEADER, nextVersion, monthSpend, DAILY, leadMessage, leadSecondMessage, reviewSection, readyPage} from './wow-run.mjs';
 
 export const PIPELINE_BOTS = ['Creator Partnerships', 'Creative Studio', 'Edition Writer', 'App Builder', 'Art Director', 'Marketing Kit', 'Visual Check', 'Outreach Writer'];
@@ -120,7 +120,7 @@ export function queueSection(q) {
 export function adCheckLine(c) {
   if (!c) return '';
   if (c.state === 'active') return `Their ad was still active in the Meta Ad Library (checked ${c.when}).`;
-  if (c.state === 'stopped') return `Their ad is NOT active in the Meta Ad Library any more (checked ${c.when}): do not send as it stands.`;
+  if (c.state === 'stopped') return `Their ad is NOT active in the Meta Ad Library any more (checked ${c.when})${c.liveCount ? `, though their page still runs ${c.liveCount} other active ad${c.liveCount > 1 ? 's' : ''}` : ''}: do not send as it stands.`;
   return `Could not check whether their ad still runs (${c.why || 'no answer'}); look in the Meta Ad Library before sending.`;
 }
 const oneLineQ = s => String(s || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
@@ -458,7 +458,7 @@ export class Pipelines {
   }
   async fail(run, reason) {
     run.status = 'stopped'; run.reason = reason; run.finishedAt = this.now(); run.queue = []; delete run.current;
-    await this.save(); await this.writeStatus(run, reason); if (!isBook(run) && !isWow(run)) await this.logged(this.log.stopped(run, reason));
+    await this.save(); await this.slimRun(run); await this.writeStatus(run, reason); if (!isBook(run) && !isWow(run)) await this.logged(this.log.stopped(run, reason));
     await this.runLine(isWow(run) ? `WOW run ${run.business} stopped; needs a look` : isBook(run) ? `book run ebooks/${run.base} stopped; needs a look` : `@${run.handle} package run stopped; needs a look`, reason.split('\n').slice(0, 3).join(' '));
   }
   async toReview(run, all) {
@@ -670,7 +670,7 @@ ${looks.length ? `<div class="card look"><b>Worth a look (not blocking):</b><br>
   async stopWow(business, reason = 'Stopped by Tavin.') {
     const run = this.findWow(String(business || '').trim().toLowerCase()); if (!run || !['running', 'review'].includes(run.status)) throw new Error(`No open WOW run for ${business}.`);
     run.status = 'stopped'; run.reason = reason; run.finishedAt = this.now(); run.queue = []; delete run.current;
-    await this.save(); await this.writeStatus(run, reason); await this.runLine(`WOW run ${run.business} stopped: ${oneLine(reason).replace(/\.$/, '')}`); return structuredClone(run);
+    await this.save(); await this.slimRun(run); await this.writeStatus(run, reason); await this.runLine(`WOW run ${run.business} stopped: ${oneLine(reason).replace(/\.$/, '')}`); return structuredClone(run);
   }
   async writeWowStatus(run, line) {
     const t = this.now(), all = await this.runSteps(run);
@@ -700,14 +700,21 @@ ${looks.length ? `<div class="card look"><b>Worth a look (not blocking):</b><br>
       let text = run.lead ? leadSection(await read(run.lead), run.business) : '';
       if (!text) { let names = []; try { names = (await readdir(join(this.teamRoot, 'leads'))).filter(n => /^leads-.*\.md$/.test(n)).sort().reverse(); } catch {}
         for (const n of names) { text = leadSection(await read('leads/' + n), run.business); if (text) break; } }
-      const r = await this.adCheck(leadAdIds(text, run.business));
+      let ids = leadAdIds(text, run.business);
+      if (!ids.pageId) for (const f of adIdFiles(run.business)) { const found = adIdsIn(await read(f)); if (found.pageId) { ids = {pageId: found.pageId, adIds: ids.adIds.length ? ids.adIds : found.adIds, from: f}; break; } }
+      const r = await this.adCheck(ids);
       if (r.cost) await this.runLine(`Ad Library check for ${run.business}: ${r.state === 'active' ? 'their ad is still active' : r.state === 'stopped' ? 'their ad is NOT active any more' : 'could not tell'}`, 'none', `$0, treg $${r.cost}`);
-      return {...r, when};
+      return {...r, when, ...(ids.from ? {from: ids.from} : {})};
     } catch (e) { return {state: 'unknown', why: String(e.message || e).slice(0, 200), when}; }
+  }
+  // Build 27: when a WOW run reaches review or stops, its own chats (run.chats) keep only the short tool record.
+  async slimRun(run) {
+    if (!isWow(run) || !run.chats || typeof this.service.slimChats !== 'function') return 0;
+    try { return await this.service.slimChats(Object.values(run.chats)); } catch { return 0; }
   }
   async wowReady(run) {
     run.adCheck = await this.checkAd(run);
-    run.status = 'review'; run.readyAt = this.now(); await this.save();
+    run.status = 'review'; run.readyAt = this.now(); await this.save(); await this.slimRun(run);
     await this.teamFolder.write(null, `pipeline/wow-${run.business}/review.html`, readyPage({date: localDate(run.readyAt), summary: `${run.name}: every step passed its automatic check.`, sections: [await this.wowSection(run, p => '../../' + p)]}));
     await this.writeStatus(run, `Ready for Tavin: pipeline/wow-${run.business}/review.html. ${adCheckLine(run.adCheck)}`);
     await this.runLine(`WOW run ${run.business} READY for Tavin's review (pipeline/wow-${run.business}/review.html)`);
@@ -825,7 +832,9 @@ ${looks.length ? `<div class="card look"><b>Worth a look (not blocking):</b><br>
       add.push({id: randomUUID(), business, name: oneLine(raw.name) || before?.name || business, version, lead: oneLine(raw.lead) || before?.lead || '', from, note: oneLine(raw.note || raw.notes || '').slice(0, 300), status: 'waiting', addedAt: this.now()});
     }
     let n = Math.max(0, ...q.items.map(i => i.n || 0));
-    for (const a of add) a.n = ++n;
+    // Build 27: a list given while nothing is open in the queue starts a new list; "queue empty" counts only that list.
+    if (!q.list || !q.items.some(queueOpen)) q.list = randomUUID();
+    for (const a of add) { a.n = ++n; a.list = q.list; }
     q.items.push(...add); q.items = q.items.slice(-40); q.paused = false; q.told = false;
     await this.queueChanged();
     await this.runLine(`queue: ${add.length} added (${add.map(a => `${a.business} ${a.version}${a.from ? ' from ' + a.from : ''}`).join(', ')})`);
@@ -867,7 +876,7 @@ ${looks.length ? `<div class="card look"><b>Worth a look (not blocking):</b><br>
       try {
         const open = this.findWow(next.business), redo = !!open;
         if (open && open.status === 'review') await this.stopWow(next.business, `Replaced by a redo from Tavin's queue (item ${next.n}).`);
-        const note = [next.note, redo ? 'Restart: no new ab-test.md row.' : ''].filter(Boolean).join(' ');
+        const note = [next.note, redo && !/Restart: no new ab-test\.md row/i.test(next.note || '') ? 'Restart: no new ab-test.md row.' : ''].filter(Boolean).join(' ');
         const r = await this.startWow({business: next.business, name: next.name, version: next.version, lead: next.lead, from: next.from, notes: note, by: 'queue'});
         Object.assign(next, {status: 'running', run: r.id, decision: r.decision, startedAt: this.now()});
         await this.queueChanged(); const live = this.runs.find(x => x.id === r.id); if (live) await this.advance(live).catch(e => this.fail(live, 'The WOW run hit an error: ' + e.message));
@@ -881,7 +890,7 @@ ${looks.length ? `<div class="card look"><b>Worth a look (not blocking):</b><br>
     }
     if (!q.told && !q.items.some(queueOpen)) {
       q.told = true; changed = true;
-      const recent = q.items.filter(i => this.now() - (i.finishedAt || 0) < 86400000 && i.status !== 'removed');
+      const recent = q.items.filter(i => (q.list ? i.list === q.list : this.now() - (i.finishedAt || 0) < 86400000) && i.status !== 'removed');
       const ready = recent.filter(i => i.status === 'review'), other = recent.filter(i => i.status !== 'review');
       this.noteForMax(`The queue is empty. Ready for your review: ${ready.map(i => i.name).join(', ') || 'none'}.${other.length ? ' Not ready: ' + other.map(i => `${i.name} (${i.status})`).join(', ') + '.' : ''} Nothing is published or sent.`);
       await this.runLine(`queue empty: ${ready.length} ready, ${other.length} not ready`);

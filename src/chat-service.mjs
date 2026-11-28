@@ -20,6 +20,7 @@ const text = (value, label, max, allowEmpty = false) => {
 const id = value => text(value, 'ID', 100);
 export const CHANGE_EVERY = 500;
 export const KEEP_FULL_ACTIVITIES = 6;
+export const SLIM_AFTER_MS = 86_400_000;
 const small = v => typeof v === 'string' ? v.slice(0, 200) : (typeof v === 'number' || typeof v === 'boolean') ? v : undefined;
 export function slimActivity(a) {
   const out = {}; for (const k of ['id', 'name', 'status', 'startedAt', 'finishedAt']) if (a?.[k] !== undefined) out[k] = a[k];
@@ -39,6 +40,8 @@ export class ChatService {
     for(const [index,bot] of this.state.bots.entries()){if(!bot.avatarSeed){bot.avatarSeed=bot.name;interrupted=true;}if(!bot.avatarDefaultShape){bot.avatarDefaultShape=index===0?'sphere':defaultAvatarShape(bot.avatarSeed);interrupted=true;}if(!bot.avatarDefaultColor){bot.avatarDefaultColor=index===0?'black':'brown';interrupted=true;}}
     for (const c of this.state.conversations) for (const m of c.messages) if (m.status === 'streaming') { m.status = 'cancelled'; for(const activity of m.activities||[])if(['running','approval'].includes(activity.status))activity.status='cancelled'; m.error = 'Response interrupted when the app closed.'; c.claudeSession = null; c.codexSession=null; interrupted = true; }
     for(const c of this.state.conversations)if(c.queue?.length&&!c.queuePaused){c.queuePaused=true;interrupted=true;}
+    // Build 27: at app start, finished replies older than a day keep only the short tool record, in every chat.
+    {const before=Date.now()-SLIM_AFTER_MS;for(const c of this.state.conversations)if(this._slimActivities(c,{before}))interrupted=true;}
     if (interrupted) await this.store.save(this.state);
     this.memory?.bind(this);
     return this.snapshot();
@@ -55,12 +58,23 @@ export class ChatService {
   _changedSoon() { if(this.changeTimer||this.closed)return; this.changeTimer=setTimeout(()=>{this.changeTimer=null;if(!this.closed)void this._changed().catch(()=>{});},CHANGE_EVERY); this.changeTimer.unref?.(); }
   // Max build 25: finished replies keep only a short record of their tool calls (name, status, times); the full inputs
   // and results stay on the newest few messages of the chat. 87% of workspace.json was these stored logs on 28 Nov.
-  _slimActivities(c) {
-    const keepFrom=Math.max(0,c.messages.length-KEEP_FULL_ACTIVITIES);
+  // Build 27: {all:true} slims every finished message of the chat (a WOW run's chats once the run reaches review or stops;
+  // they are 2 messages long, so the newest-6 rule never reached them and workspace.json grew 2.66 to 4.15 MB on 28 Nov).
+  // {before:t} slims finished messages made before t. Error and cancelled messages always stay full: retry uses them.
+  _slimActivities(c,{all=false,before}={}) {
+    const keepFrom=all||before!==undefined?c.messages.length:Math.max(0,c.messages.length-KEEP_FULL_ACTIVITIES);let n=0;
     for(const [i,m] of c.messages.entries()){
-      if(i>=keepFrom||m.role!=='assistant'||m.status!=='complete'||m.activitiesSlim||!m.activities?.length)continue;
-      m.activities=m.activities.map(slimActivity);m.activitiesSlim=true;
+      if(before!==undefined&&!((m.createdAt||0)<before))continue;
+      if((before===undefined&&i>=keepFrom)||m.role!=='assistant'||m.status!=='complete'||m.activitiesSlim||!m.activities?.length)continue;
+      m.activities=m.activities.map(slimActivity);m.activitiesSlim=true;n++;
     }
+    return n;
+  }
+  // Build 27: slim every finished message in these chats (by id) and save once. Returns how many messages were slimmed.
+  async slimChats(ids){
+    if(!this.state||this.closed)return 0;let n=0;
+    for(const cid of new Set(ids||[])){const c=this.state.conversations.find(c=>c.id===cid);if(c&&!this.tasks.has(c.id))n+=this._slimActivities(c,{all:true});}
+    if(n)await this._changed();return n;
   }
   // Max build 25: a chat for a bot that does not change what Tavin is looking at (WOW runs start one per run).
   newChat(botId,title='New conversation') {

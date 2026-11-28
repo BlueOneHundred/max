@@ -78,10 +78,14 @@ export const choicesFiles = (text, business) => { try { return JSON.parse(text).
 
 // Email 1 words, counted the way Outreach Writer's rule counts them: from after the greeting to the end of the gift or
 // ask, sign-off and opt-out not counted, the link one word. The hard ceiling is 95 (outreach-writer.md).
+// Build 27: the count starts only at a heading line ("## Email 1", "**Email 1**" or a line that begins "Email 1") and ends at
+// the "Email 2" heading. On 28 Nov a note at the top of MacDonald's file said "email 1", the count read 127 (the email
+// was 83) and Outreach Writer got 2 needless fix runs.
+const emailHeading = n => l => new RegExp(`^email ${n}\\b`, 'i').test(String(l).replace(/^[\s#*_>]+/, ''));
 export function emailOneWords(text) {
-  const lines = String(text || '').split('\n'), start = lines.findIndex(l => /email 1\b/i.test(l));
+  const lines = String(text || '').split('\n'), start = lines.findIndex(emailHeading(1));
   if (start < 0) return null;
-  let end = lines.findIndex((l, i) => i > start && /email 2\b/i.test(l)); if (end < 0) end = lines.length;
+  let end = lines.findIndex((l, i) => i > start && emailHeading(2)(l)); if (end < 0) end = lines.length;
   const body = [];
   for (const raw of lines.slice(start + 1, end)) {
     const l = raw.replace(/[*_#>]/g, '').trim();
@@ -179,8 +183,8 @@ export const DAILY = {
 export const leadMessage = ({date, count}) => `Daily lead search (from the Max app, ${date}). This message is Tavin's go (decisions 104 to 109): do your default job now and write leads/leads-${date}.md, with a "## Top 3" of the ${count} best leads. Under each Top 3 lead put a line "- Folder: <folder name>" (small letters and dashes, the same name as leads/ads/<folder>/) and a line "- Country: <US, CA, UK, AU or NZ>", and save its current ad pictures in leads/ads/<folder>/. End the file with the line "Status: done". Don't ask questions.`;
 export const leadSecondMessage = ({date}) => `Second try for today's leads (from the Max app): leads/leads-${date}.md has no "Status: done" line yet. Finish today's lead search now (keep anything already in the file and add to it), with the "## Top 3", the "- Folder:" and "- Country:" lines and the last line "Status: done". Don't ask questions.`;
 
-// Build 26: the same words as pipeline.mjs adCheckLine (kept here so this file needs no import from pipeline.mjs).
-const adLine = c => c.state === 'active' ? `Their ad was still active in the Meta Ad Library (checked ${c.when}).` : c.state === 'stopped' ? `Their ad is NOT active in the Meta Ad Library any more (checked ${c.when}): do not send as it stands.` : `Could not check whether their ad still runs (${c.why || 'no answer'}); look in the Meta Ad Library before sending.`;
+// Build 26 (27: the other active ads): the same words as pipeline.mjs adCheckLine (kept here so this file needs no import from pipeline.mjs).
+const adLine = c => c.state === 'active' ? `Their ad was still active in the Meta Ad Library (checked ${c.when}).` : c.state === 'stopped' ? `Their ad is NOT active in the Meta Ad Library any more (checked ${c.when})${c.liveCount ? `, though their page still runs ${c.liveCount} other active ad${c.liveCount > 1 ? 's' : ''}` : ''}: do not send as it stands.` : `Could not check whether their ad still runs (${c.why || 'no answer'}); look in the Meta Ad Library before sending.`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 // Build 23: the review page shows the email first (To, From, subjects, emails 1 to 3) and folds the drafting notes under it.
 export function splitEmail(text) {
