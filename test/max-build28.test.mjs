@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join, dirname, resolve} from 'node:path';
 import {z} from 'zod';
 import {registerPackTools} from '../src/pack-tools.mjs';
-import {landingFromAd, landingHtml, landingWhy, heroPos} from '../src/wow-landing.mjs';
+import {landingFromAd, landingHtml, landingWhy, heroPos, heroGap} from '../src/wow-landing.mjs';
 import {Pipelines, localDate} from '../src/pipeline.mjs';
 import {TeamFolder} from '../src/team-folder.mjs';
 import {WOW_STEPS, WOW_BOTS} from '../src/wow-run.mjs';
@@ -21,6 +21,8 @@ test('Max build 28: the landing page draft takes ad 1\'s own words; the why poin
   assert.equal(landingFromAd({...ad1, show: '0% 10% 90% 80%'}).focus, '45% 45%', 'the hero photo is centred on what ad 1 shows');
   assert.equal(heroPos('45% 45%'), '0% 33%', 'on a computer the subject sits between the words and the form, a little higher'); assert.equal(heroPos('90% 20%'), '100% 8%');
   assert.equal(heroPos('50% 54%', '59% 59%'), '92% 47%', 'build 29: the named point (McCance: the name on a van) is moved into the gap');
+  assert.equal(heroPos('50% 54%', '41% 60%'), '-46% 48%', 'build 30: a named point can move the photo right too (Ozzie: the sign on the tray)'); assert.equal(heroPos('10% 10%'), '0% 0%', 'without a named point the photo never leaves a gap');
+  assert.equal(heroGap('50% 54%', '41% 60%'), '6.9%'); assert.equal(heroGap('45% 45%'), '0%');
   // Build 29: numbered circles on the draft, the same numbers as the reasons under it.
   const RR = {quote: 'Good.', who: 'Z. Tester, Google, Oct 2026'};
   const why7 = landingWhy({adButton: 'Book now', action: 'Go', headline: ['A'], proof: 'p', phone: '1', heroReview: RR, reviews: [RR, RR, RR], badges: ['b'], work: 1});

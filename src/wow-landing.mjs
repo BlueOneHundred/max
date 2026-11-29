@@ -31,9 +31,13 @@ export function landingFromAd(ad) {
 // Build 29 (Tavin, 29 Nov 10:58): Page Builder may name the point that must show (heroFocus, e.g. the name on a van);
 // that point is moved to the middle of the gap between the words and the form (54% across).
 export function heroPos(focus, point) {
-  const [x, y] = String(point || focus || '50% 35%').split(' ').map(v => parseFloat(v) / 100), S = 1.15, clamp = v => Math.max(0, Math.min(100, Math.round(v * 100)));
-  return `${clamp((x * S - (point ? 0.54 : 0.56)) / (S - 1))}% ${clamp(y - 0.12)}%`;
+  const [x, y] = String(point || focus || '50% 35%').split(' ').map(v => parseFloat(v) / 100), S = 1.15, clamp = (v, lo = 0) => Math.max(lo, Math.min(100, Math.round(v * 100)));
+  // Build 30: a named point may move the photo right as well as left (Ozzie: the sign on the ute's tray sat behind the
+  // review card). Below 0% the photo's left edge moves right; the gap shows under the dark gradient on the left.
+  return `${clamp((x * S - (point ? 0.54 : 0.56)) / (S - 1), point ? -150 : 0)}% ${clamp(y - 0.12)}%`;
 }
+// Build 30: how far the photo's left edge moved right (as a share of the hero's width), so the gradient covers that edge.
+export function heroGap(focus, point) { const x = parseFloat(heroPos(focus, point)); return x < 0 ? `${Math.round(-x * 0.15 * 10) / 10}%` : '0%'; }
 export function landingHtml(d) {
   const C = d.brand, [first, ...rest] = d.headline, hi = C.highlight || '#FFD84D';
   // Build 29 (Tavin, 10:33): numbered circles on the draft, the same numbers as the reasons listed under it.
@@ -76,13 +80,13 @@ section{padding:30px 18px}h2{font-size:25px;line-height:1.15;font-weight:800;mar
 .mk{position:absolute;z-index:5;width:34px;height:34px;border-radius:50%;background:${C.panel};color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);font:800 17px/28px Inter,Arial,sans-serif;text-align:center;text-shadow:none}
 h1,.rate,.form,.badges,section h2,.bar{position:relative}
 .mk-headline{right:0;top:-44px}.badges:has(.mk){padding-left:52px}.mk-proof{right:-8px;top:-4px}.mk-cta{right:-14px;top:-14px}.mk-badges{left:6px;top:50%;margin-top:-17px}.mk-reviews,.mk-work{right:0;top:-2px}.mk-bar{left:50%;top:50%;margin:-17px 0 0 -17px}
-@media (max-width:899px){.mk-proof,.mk-reviews,.mk-work{position:relative;display:inline-block;right:auto;top:auto;margin-left:8px;vertical-align:-5px}}
+@media (max-width:899px){.mk-proof,.mk-reviews,.mk-work,.mk-bar{position:relative;display:inline-block;right:auto;left:auto;top:auto;margin:0 0 0 8px;vertical-align:-5px}}
 @media (min-width:900px){.mk-headline,.mk-proof,.mk-reviews,.mk-work{right:auto;left:-44px}.mk-headline{top:6px}.mk-badges{left:14px}.mk-bar{left:30%}}
 .end{background:${C.panel};color:#fff;text-align:center;padding:34px 18px}.end h2{color:#fff}.end p{margin-top:12px;font-size:15px;opacity:.85}
 @media (min-width:900px){
 .bar{padding:14px 48px}.bar .r{display:block}
 .hero{display:grid;grid-template-columns:1fr 400px;gap:48px;align-items:center;padding:56px 48px;min-height:600px;overflow:hidden}
-.hero .bg{position:absolute;inset:0;height:auto;background-size:115% auto;background-position:var(--pos,0% 40%)}.hero .bg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,${C.panel} 0%,${C.panel}d9 30%,${C.panel}66 44%,${C.panel}00 56%)}
+.hero .bg{position:absolute;inset:0;height:auto;background-size:115% auto;background-position:var(--pos,0% 40%)}.hero .bg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,${C.panel} 0%,${C.panel} calc(var(--gap,0%) + 3%),${C.panel}d9 max(30%,calc(var(--gap,0%) + 9%)),${C.panel}66 44%,${C.panel}00 56%)}
 .hero .in,.hero .form{position:relative}.hero .in{padding:0;max-width:560px;text-shadow:0 1px 12px rgba(0,0,0,.35)}h1{font-size:50px}.hero .rv{background:${C.panel}b3}.hero .go,.mform{display:none}
 .badges{justify-content:center;padding:22px 48px}section{padding:52px 48px;max-width:1180px;margin:0 auto}h2{font-size:32px}
 .rvs{grid-template-columns:repeat(3,1fr)}.work{grid-template-columns:repeat(3,1fr)}.work div:first-child:nth-last-child(odd){grid-column:auto;aspect-ratio:1/1}
@@ -90,8 +94,8 @@ h1,.rate,.form,.badges,section h2,.bar{position:relative}
 @media (max-width:899px){.guar{flex-wrap:wrap}.gcta{display:block;width:100%;margin-top:4px}}
 @media (max-width:899px){.hero .form{display:none}}
 </style></head><body>
-<div class="bar">${mk('bar')}<div><b>${esc(d.name)}</b>${d.town ? `<small>${esc(d.town)}</small>` : ''}</div>${proof ? `<span class="r"><i>★★★★★</i> ${esc(proof)}</span>` : ''}<span class="call">Call ${esc(d.phone)}</span></div>
-<div class="hero"><div class="bg"${d.photo ? ` style="background-image:url('${d.photo}');--pos:${heroPos(d.focus, d.heroFocus)}"` : ''}></div>
+<div class="bar"><div><b>${esc(d.name)}</b>${mk('bar')}${d.town ? `<small>${esc(d.town)}</small>` : ''}</div>${proof ? `<span class="r"><i>★★★★★</i> ${esc(proof)}</span>` : ''}<span class="call">Call ${esc(d.phone)}</span></div>
+<div class="hero"><div class="bg"${d.photo ? ` style="background-image:url('${d.photo}');--pos:${heroPos(d.focus, d.heroFocus)};--gap:${heroGap(d.focus, d.heroFocus)}"` : ''}></div>
 <div class="in"><h1>${esc(first)}${rest.map(l => `<span>${esc(l)}</span>`).join('')}${mk('headline')}</h1>
 ${proof ? `<div class="rate"><i>★★★★★</i> ${esc(proof)}${mk('proof')}</div>` : ''}
 ${d.heroReview ? review(d.heroReview) : ''}
