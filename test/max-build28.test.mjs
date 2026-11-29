@@ -20,6 +20,14 @@ test('Max build 28: the landing page draft takes ad 1\'s own words; the why poin
   assert.deepEqual(L, {headline: ['Blocked drain?', 'Cleared today.'], proof: '4.9 ★ from 120 Google reviews', button: 'Book now', photo: 'clients/m/photos/p.png', focus: '50% 35%'});
   assert.equal(landingFromAd({...ad1, show: '0% 10% 90% 80%'}).focus, '45% 45%', 'the hero photo is centred on what ad 1 shows');
   assert.equal(heroPos('45% 45%'), '0% 33%', 'on a computer the subject sits between the words and the form, a little higher'); assert.equal(heroPos('90% 20%'), '100% 8%');
+  assert.equal(heroPos('50% 54%', '59% 59%'), '92% 47%', 'build 29: the named point (McCance: the name on a van) is moved into the gap');
+  // Build 29: numbered circles on the draft, the same numbers as the reasons under it.
+  const RR = {quote: 'Good.', who: 'Z. Tester, Google, Oct 2026'};
+  const why7 = landingWhy({adButton: 'Book now', action: 'Go', headline: ['A'], proof: 'p', phone: '1', heroReview: RR, reviews: [RR, RR, RR], badges: ['b'], work: 1});
+  const drawn = landingHtml({name: 'T', brand, headline: ['A'], proof: 'p', action: 'Go', phone: '1', heroReview: RR, reviews: [RR, RR, RR], badges: ['b'], work: ['data:,'], marks: Object.fromEntries(why7.map(w => [w.key, w.n]))});
+  for (const w of why7) assert.match(drawn, new RegExp(`class="mk mk-${w.key}">${w.n}<`), w.key);
+  const noWork = landingWhy({adButton: '', action: 'Go', headline: ['A'], proof: 'p', phone: '1', heroReview: RR, reviews: [RR, RR, RR], badges: ['b']});
+  assert.deepEqual(noWork.map(w => w.key), ['headline', 'proof', 'cta', 'reviews', 'badges', 'bar']); assert.equal(noWork.at(-1).n, 6);
   const R = {quote: 'Fast and tidy.', who: 'A. Tester, Google, Oct 2026', stars: 5};
   const html = landingHtml({name: 'Test Co', town: 'Testtown', brand, headline: L.headline, proof: L.proof, action: 'Book your drain clear', phone: '555 0100', heroReview: R,
     reviews: [{quote: 'Came the same day.', who: 'B. Tester, Google, Sep 2026'}, {quote: 'Great work.', who: 'C. Tester, Google, Aug 2026'}], badges: ['Since 2001', 'Licensed and insured'],
@@ -52,7 +60,7 @@ test('Max build 28: make_wow_page shows the landing page section only when "land
   assert.doesNotMatch(readFileSync(join(root, 'pages/m/wow/index.html'), 'utf8'), /Where your ad sends people/);
   assert.match(readFileSync(join(root, 'pages/m/wow/page-check.md'), 'utf8'), /^- Landing page section: none/m);
   const landing = {adButton: 'Book now', goesTo: 'your home page, where the first button is a contact form further down', action: 'Book your drain clear', phone: '555 0100',
-    heroReview: {quote: 'Fast and tidy.', who: 'A. Tester, Google, Oct 2026'}, reviews: [{quote: 'Came the same day.', who: 'B. T., Google, Sep 2026'}, {quote: 'They were the best team we have had.', who: 'C. T., Google, Aug 2026'}],
+    heroReview: {quote: 'Fast and tidy.', who: 'A. Tester, Google, Oct 2026'}, reviews: [{quote: 'Came the same day.', who: 'B. T., Google, Sep 2026'}, {quote: 'They were the best team we have had.', who: 'C. T., Google, Aug 2026'}, {quote: 'Tidy work.', who: 'D. T., Google, Jul 2026'}],
     badges: ['Since 2001'], work: ['clients/m/photos/q.png']};
   const a = await tools.make_wow_page.h(parse({...args, landing}));
   assert.equal(a.passed, true, JSON.stringify(a.toFix));
@@ -67,11 +75,13 @@ test('Max build 28: make_wow_page shows the landing page section only when "land
   // A customer's own words ("the best team") are theirs; our words may not boast or promise.
   const promise = await tools.make_wow_page.h(parse({...args, landing: {...landing, action: 'Guaranteed results'}}));
   assert.equal(promise.passed, false); assert.match(promise.toFix.join(' '), /promise of results/);
-  const twice = await tools.make_wow_page.h(parse({...args, landing: {...landing, reviews: [landing.heroReview, landing.reviews[0]]}}));
+  const twice = await tools.make_wow_page.h(parse({...args, landing: {...landing, reviews: [landing.heroReview, landing.reviews[0], landing.reviews[1]]}}));
   assert.equal(twice.passed, false); assert.match(twice.toFix.join(' '), /same review is used twice/);
   const own = await tools.make_wow_page.h(parse({...args, landing: {...landing, work: ['clients/m/photos/p.png']}}));
   assert.equal(own.passed, false); assert.match(own.toFix.join(' '), /already ad 1's photo/);
-  assert.throws(() => parse({...args, landing: {...landing, reviews: [landing.reviews[0]]}}), /reviews/, 'at least 2 more reviews');
+  assert.throws(() => parse({...args, landing: {...landing, reviews: landing.reviews.slice(0, 2)}}), /reviews/, 'build 29: exactly 3 more reviews (Tavin: 2 is wrong)');
+  assert.throws(() => parse({...args, landing: {...landing, heroFocus: 'left'}}), /heroFocus/);
+  const marked = readFileSync(join(root, 'pages/m/wow/index.html'), 'utf8'); assert.match(marked, /Where your ad sends people/);
 });
 
 function fakeService(names) {

@@ -297,7 +297,8 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
        action: shortText(32).describe('What the draft page\'s main button says: what their ad\'s button promises, e.g. "Book your eavestrough clean" or "Get a free quote"'),
        phone: shortText(24).describe('The phone number they publish (facts.md "## Phone numbers")'),
        heroReview: review(160).describe('The review shown beside the button: short, about this very job, 5 stars, word for word (whole sentences) from reviews.md'),
-       reviews: z.array(review(260)).min(2).max(3).describe('2 or 3 more reviews about this job, 5 stars, from the last 6 months, word for word (whole sentences), each different from heroReview'),
+       reviews: z.array(review(260)).length(3).describe('EXACTLY 3 more reviews about this job (Tavin\'s approved design), 5 stars, from the last 6 months, word for word (whole sentences), each different from heroReview'),
+       heroFocus: z.string().regex(/^\d{1,3}(\.\d+)?% \d{1,3}(\.\d+)?%$/).optional().describe('Only when ad 1\'s photo shows a wide scene (a row of vans, a building): the point on the photo, "x% y%" from its top left, that must show in the clear space between the words and the form, e.g. the business name on a van. Leave out when ad 1\'s photo is one person or one vehicle.'),
        badges: z.array(z.string().min(1).max(50)).min(1).max(5).describe('Short trust badges, each from facts.md or reviews.md: their Google rating, years ("Serving Ottawa since 2007"), an award in their own words, licensed or insured if they say so'),
        guarantee: z.object({title: shortText(40), text: shortText(240)}).optional().describe('Their own guarantee, word for word in text (facts.md), only if they publish one'),
        steps: z.array(shortText(90)).length(3).optional().describe('How it works in 3 steps, only from their own site\'s words'),
@@ -354,7 +355,9 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
           for (const f of d.landing.work || []) { if (f === ad1.photo) { toFix.push(`Landing page draft: ${f} is already ad 1's photo; choose other job photos for "work".`); continue; } try { work.push(await pic(f, 900)); } catch { toFix.push(`Landing page draft: ${f} does not exist.`); } }
           const quotes = [d.landing.heroReview, ...d.landing.reviews].map(r => r.quote.trim());
           if (new Set(quotes).size !== quotes.length) toFix.push('Landing page draft: the same review is used twice; heroReview and each of reviews must be different.');
-          const L = {name: d.name, town: d.town, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, underButton: d.landing.underButton, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, steps: d.landing.steps, area: d.landing.area, photo, focus: ad1.focus, work};
+          const why = landingWhy({adButton: d.landing.adButton, action: d.landing.action, headline: ad1.headline, proof: ad1.proof, phone: d.landing.phone, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, work: work.length});
+          const L = {name: d.name, town: d.town, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, underButton: d.landing.underButton, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, steps: d.landing.steps, area: d.landing.area, photo, focus: ad1.focus, heroFocus: d.landing.heroFocus, work,
+            marks: Object.fromEntries(why.map(w => [w.key, w.n]))};
           await teamFolder.writeBytes(null, `${dir}/_landing.html`, Buffer.from(landingHtml(L)));
           const lf = await teamFolder.target(null, `${dir}/_landing.html`), H = '(()=>({height:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>window.innerWidth+1}))()';
           try {
@@ -365,7 +368,7 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
               shots[k] = (await renderPage({file: lf, width, height: Math.min(7000, Math.max(900, m?.height || 900)), root: teamFolder.root(), signal, quality: 80})).jpeg;
             }
             landing = {adButton: d.landing.adButton, goesTo: d.landing.goesTo, desktop: await put('files/landing-desktop.jpg', shots.desktop), phone: await put('files/landing-phone.jpg', shots.phone),
-              why: landingWhy({adButton: d.landing.adButton, action: d.landing.action, headline: ad1.headline, proof: ad1.proof, phone: d.landing.phone, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, work: work.length})};
+              why};
           } catch (error) { toFix.push(`The landing page draft could not be drawn (${String(error.message || error).slice(0, 120)}).`); }
           await rm(lf, {force: true});
         }
