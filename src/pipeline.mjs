@@ -192,6 +192,8 @@ export class Pipelines {
     try { const data = JSON.parse(await readFile(path, 'utf8'));
       // Build 44: an older saved copy of the standard book steps is replaced by the new standard (kept as a backup).
       if (kind === 'book' && Number(data.version || 1) < standard.version) { await this.teamFolder.write(null, `pipeline/book-steps.v${Number(data.version || 1)}.json`, JSON.stringify(data, null, 1)); }
+      // Build 28: an older saved copy of the WOW steps is replaced by the new standard (kept as wow-steps.v<n>-backup.json).
+      else if (kind === 'wow' && Number(data.version || 1) < standard.version) { await this.teamFolder.write(null, `pipeline/wow-steps.v${Number(data.version || 1)}-backup.json`, JSON.stringify(data, null, 1)); }
       else if (Array.isArray(data.steps) && data.steps.length) return data.steps; } catch (e) { if (e.code !== 'ENOENT') throw new Error(`pipeline/${name} does not read as JSON. Fix it or delete it to get the standard steps back.`); }
     await this.teamFolder.write(null, `pipeline/${name}`, JSON.stringify(standard, null, 1));
     return standard.steps;
@@ -356,6 +358,11 @@ export class Pipelines {
         const files = choicesFiles(await read(`clients/${v.business}/wow/choices.json`), v.business);
         if (!files.length) reasons.push(`clients/${v.business}/wow/choices.json names no ads to make.`);
         for (const f of files) { const t = await mtime(f); if (!t) reasons.push(`${f} was not made.`); else if (t < fresh) reasons.push(`${f} is older than this step.`); }
+      }
+      // Build 28: version A's WOW page must show the landing page section (make_wow_page writes the line).
+      if (g.landing && run.version === g.landing) {
+        const p = `pages/${v.business}/wow/page-check.md`, text = await read(p);
+        if (text && !/^- Landing page section: shown\b/m.test(text)) reasons.push(`Page Builder: this is version ${run.version}, so the WOW page needs the landing page section: run make_wow_page again with "landing" (adButton, goesTo, action, phone; trust, review and area if you have them, word for word). ${p} says no landing page section.`);
       }
       if (g.email) {
         const p = `outreach/${v.business}-emails.md`, t = await mtime(p);

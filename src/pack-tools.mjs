@@ -10,6 +10,7 @@ import {imageSize} from './book-pictures.mjs';
 import {contrastProblems} from './carousel-builder.mjs';
 import {parsePageMd, pageHtml, pageWordProblems, requiredSections, pageFiles, zipStore, pageCheckNote, PAGE_PLATFORMS, PAGE_CHECK_SCRIPT, posterPath, businessName} from './pack-page.mjs';
 import {wowPageHtml, wowPageWordProblems, WOW_PAGE_CHECK, blurPage, anatomyItems} from './wow-page.mjs';
+import {landingFromAd, landingHtml, landingWhy} from './wow-landing.mjs';
 import {WOW_LAYOUTS, WOW_SIZE, WOW_SCRIPT, WOW_HIDE_CSS, wowPage, wowWordProblems, wowCheckNote, wowSheetHtml, wowColours, wordCount, WOW_SHOWS} from './wow-ads.mjs';
 import {readableAccent, PLATFORMS, FPS, parseSpec, packFormats, stillPage, panelShape, videoPage, videoTiming, STILL_SCRIPT, HIDE_WORDS_CSS, VIDEO_SETUP, videoFrameScript, holdFrames, contactSheetHtml, packToFix, packCheckNote, AD_VIDEO_SECONDS, VIDEO_SECONDS} from './pack-maker.mjs';
 
@@ -276,7 +277,7 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
   // Max build 14 (25 Nov 2026): the WOW page (decision 94; design and words approved by Tavin 12:46).
   const shortText = n => z.string().min(1).max(n);
   const teamPic = z.string().min(1).max(300).regex(/\.(png|jpe?g)$/i, 'a .png or .jpg file');
-  register('make_wow_page', 'Make the private WOW page for one business (decision 94): their current ad beside the 2 new ads (with downloads); "why the new ads look like this" (new ad 1 with 5 numbered points, made by the tool from ad 1\'s own words in choices.json); new ad 1 beside the same ad with the stand-in technician (never a download) with the approved reasons why a team photo is better and why it cannot be downloaded; an optional "one thing we noticed" note (only a fact you have checked); 1 to 3 more designs shown small and blurred; one ask: reply to Dan. The layout and the explanations are fixed (approved by Tavin); you give only this business\'s facts. Writes pages/<business>/wow/index.html with its files, page-preview.jpg, page-preview-phone.jpg and page-check.md. Never publishes.',
+  register('make_wow_page', 'Make the private WOW page for one business (decision 94): their current ad beside the 2 new ads (with downloads); "why the new ads look like this" (new ad 1 with 5 numbered points, made by the tool from ad 1\'s own words in choices.json); new ad 1 beside the same ad with the stand-in technician (never a download) with the approved reasons why a team photo is better and why it cannot be downloaded; an optional "one thing we noticed" note (only a fact you have checked); for version A only, "where your ad sends people, and a page made for it" (give "landing": a draft page for new ad 1, drawn as pictures, with 5 numbered reasons); 1 to 3 more designs shown small and blurred; one ask: reply to Dan. The layout and the explanations are fixed (approved by Tavin); you give only this business\'s facts. Writes pages/<business>/wow/index.html with its files, page-preview.jpg, page-preview-phone.jpg and page-check.md. Never publishes.',
     {business: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).describe('Folder name, e.g. "mccance-plumbing"'),
      name: shortText(70).describe('Business name as they write it, e.g. "McCance Plumbing & Heating"'), shortName: z.string().max(30).optional().describe('For the email subject, e.g. "McCance"'),
      town: z.string().max(40).optional(), since: z.string().max(30).optional().describe('When their current ad started, e.g. "June 2024" (from current-ads/ad-1.md)'),
@@ -287,7 +288,16 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
      situation: shortText(60).describe('Who the ad speaks to, starting the sentence "... is about to let a stranger into their home", e.g. "Someone with no heat"'),
      insteadOf: z.string().max(40).optional().describe('What their own photo shows, e.g. "parked vans"'), ownTitle: z.string().max(40).optional().describe('e.g. "With your vans"'), ownLine: z.string().max(80).optional().describe('e.g. "Vans show you have a fleet."'),
      note: z.object({text: shortText(320)}).optional().describe('Only a fact checked in facts.md, e.g. an old phone number on their photo'),
-     more: z.array(teamPic).min(1).max(3).describe('The other made ads (shown blurred)'), moreText: shortText(260)},
+     more: z.array(teamPic).min(1).max(3).describe('The other made ads (shown blurred)'), moreText: shortText(260),
+     // Build 28: version A only. The draft takes ad 1's own headline, proof and photo from choices.json.
+     landing: z.object({adButton: shortText(24).describe('The button words on their CURRENT ad, e.g. "Book now" (leads file or current-ads)'),
+       goesTo: shortText(140).describe('Where that button takes people today, checked on their site, finishing the sentence "they land on ...", e.g. "your home page, where the first button is Get Your Free Estimate, further down"'),
+       action: shortText(32).describe('What the draft page\'s one button says: what their ad\'s button promises, e.g. "Book your clean" or "Get a free quote"'),
+       phone: shortText(24).describe('The phone number they publish (facts.md "## Phone numbers")'),
+       trust: z.array(z.string().min(1).max(60)).max(3).optional().describe('Up to 3 short facts from their own site, word for word, e.g. "Serving Ottawa since 2007"'),
+       review: z.object({quote: shortText(160), who: shortText(40)}).optional().describe('One review from reviews.md, word for word, and who wrote it with the date, e.g. "Jane D., Google, Oct 2026"'),
+       area: z.string().max(80).optional().describe('Their service area in their own words')}).optional()
+       .describe('VERSION A ONLY: "Where your ad sends people, and a page made for it". Leave out for version B.')},
     async (d) => {
       const toFix = [...wowPageWordProblems({...d, brand: undefined})], notes = [];
       if (!/-PREVIEW\.png$/i.test(d.preview.file)) toFix.push('The preview must be the -PREVIEW.png file make_wow_ad made (it carries the band).');
@@ -320,7 +330,31 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
       try { const ch = JSON.parse((await readFile(await teamFolder.target(null, `clients/${d.business}/wow/choices.json`))).toString('utf8')), name = d.ads[0].file.split('/').pop().replace(/\.png$/i, ''); anatomy = anatomyItems((ch.ads || []).find(a => a.name === name)); } catch {}
       if (anatomy) { const words = wowPageWordProblems(anatomy); if (words.length) { toFix.push(...words.map(w => 'Ad 1 (in the "why" section): ' + w)); anatomy = null; } }
       notes.push(anatomy ? 'The "why the new ads look like this" section explains new ad 1 with its own words.' : 'No "why the new ads look like this" section: new ad 1 is not a problem-fix ad in choices.json (or choices.json could not be read).');
-      const html = wowPageHtml({...d, slug: d.business, brand: C, current: {show: current, title: d.current.title, text: d.current.text}, ads, preview: {show: preview}, more, anatomy});
+      // Build 28: the draft page for new ad 1 (version A), drawn and photographed on a computer and a phone.
+      let landing = null;
+      if (d.landing) {
+        let ad1 = null; try { const name = d.ads[0].file.split('/').pop().replace(/\.png$/i, ''); ad1 = landingFromAd(choiceAds.find(a => a.name === name)); } catch {}
+        const words = wowPageWordProblems(d.landing);
+        if (!ad1) toFix.push('The landing page draft needs new ad 1 in choices.json (its headline), and it could not be read.');
+        else if (words.length) toFix.push(...words.map(w => 'Landing page draft: ' + w));
+        else {
+          let photo = '';
+          if (ad1.photo) { try { const raw = await readFile(await teamFolder.target(null, ad1.photo)); photo = imageDataUrl(shrinkImage ? await shrinkImage(raw, 1800, 85) : raw, shrinkImage ? 'x.jpg' : ad1.photo); } catch { notes.push(`The landing page draft has no photo: ${ad1.photo} could not be read.`); } }
+          await teamFolder.writeBytes(null, `${dir}/_landing.html`, Buffer.from(landingHtml({name: d.name, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, trust: d.landing.trust, review: d.landing.review, area: d.landing.area, photo})));
+          const lf = await teamFolder.target(null, `${dir}/_landing.html`), H = '(()=>({height:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>window.innerWidth+1}))()';
+          try {
+            const desk = await renderPage({file: lf, width: 1280, height: 800, root: teamFolder.root(), signal, quality: 80});
+            const {result: m} = await renderPage({file: lf, width: 390, height: 900, root: teamFolder.root(), signal, script: H, quality: 60});
+            if (m?.overflow) toFix.push('The landing page draft sticks out sideways on a phone.');
+            const ph = await renderPage({file: lf, width: 390, height: Math.min(4000, Math.max(900, m?.height || 900)), root: teamFolder.root(), signal, quality: 80});
+            landing = {adButton: d.landing.adButton, goesTo: d.landing.goesTo, desktop: await put('files/landing-desktop.jpg', desk.jpeg), phone: await put('files/landing-phone.jpg', ph.jpeg),
+              why: landingWhy({adButton: d.landing.adButton, action: d.landing.action, headline: ad1.headline, proof: ad1.proof, phone: d.landing.phone})};
+          } catch (error) { toFix.push(`The landing page draft could not be drawn (${String(error.message || error).slice(0, 120)}).`); }
+          await rm(lf, {force: true});
+        }
+      }
+      notes.push(landing ? 'Landing page section: shown (files/landing-desktop.jpg, files/landing-phone.jpg), made from new ad 1\'s own words.' : 'Landing page section: none (version B, or not given).');
+      const html = wowPageHtml({...d, slug: d.business, brand: C, current: {show: current, title: d.current.title, text: d.current.text}, ads, preview: {show: preview}, more, anatomy, landing});
       await teamFolder.writeBytes(null, `${dir}/index.html`, Buffer.from(html));
       const pageFile = await teamFolder.target(null, `${dir}/index.html`), previews = [];
       for (const [size, width, base] of [['desktop', 1280, 'page-preview'], ['phone', 390, 'page-preview-phone']]) {

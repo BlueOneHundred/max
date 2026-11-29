@@ -14,7 +14,8 @@ export const validBusiness = s => /^[a-z0-9][a-z0-9-]{0,40}$/.test(String(s || '
 
 // The steps. Saved to pipeline/wow-steps.json in the team folder the first time, so they can change without a build.
 export const WOW_STEPS = {
-  version: 2,
+  // Build 28: version 3 adds the landing page check to step "page" (version A only).
+  version: 3,
   steps: [
     {id: 'reviews', bot: 'Review Miner', fixes: 2, task: 'read the reviews for {business} ({name}; lead in {lead}) and write clients/{business}/reviews.md',
       gates: [{file: 'clients/{business}/reviews.md'}]},
@@ -30,8 +31,8 @@ export const WOW_STEPS = {
       retry: ['Ad Writer', 'Rule Checker', 'Ad Maker'],
       fixNote: {'Ad Writer': 'Ad Maker did not pass the ads: make what clients/{business}/wow/made.md asks under "## Word changes needed" (and anything listed below that is yours), in choices.json and choices.md. Change nothing else.', 'Rule Checker': 'Check only the ads Ad Writer has just changed in clients/{business}/wow/choices.json and update clients/{business}/wow/rule-check.md.', 'Ad Maker': 'Make the ads for {business} again from the new clients/{business}/wow/choices.json and update clients/{business}/wow/made.md.'},
       gates: [{file: 'clients/{business}/wow/made.md', verdict: 'Result: PASSED'}, {made: true}]},
-    {id: 'page', bot: 'Page Builder', fixes: 2, task: 'make the WOW page for {business} with make_wow_page (pages/{business}/wow/)',
-      gates: [{file: 'pages/{business}/wow/page-check.md', line: '^# WOW page for .+: PASSED\\s*$'}, {file: 'pages/{business}/wow/index.html'}]},
+    {id: 'page', bot: 'Page Builder', fixes: 2, task: 'make the WOW page for {business} with make_wow_page (pages/{business}/wow/); version A also gives "landing" (the draft page for new ad 1)',
+      gates: [{file: 'pages/{business}/wow/page-check.md', line: '^# WOW page for .+: PASSED\\s*$'}, {file: 'pages/{business}/wow/index.html'}, {landing: 'A'}]},
     {id: 'email', bot: 'Outreach Writer', fixes: 2, task: 'write email 1 in version {version}, and its two follow-ups, in outreach/{business}-emails.md',
       gates: [{email: true}]},
     // Build 25 (decision 113): Visual Check looks at the whole set by eye, the check Claude did by hand until 26 Nov.

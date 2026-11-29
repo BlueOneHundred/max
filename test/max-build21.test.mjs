@@ -100,7 +100,7 @@ test('Max build 21: a WOW run goes bot by bot, routes a failed rule check to Ad 
     await put(root, `clients/${B}/wow/rule-check.md`, '# Rule check\n\nResult: PASSED\n'); reply(service, 'Rule Checker'); await p.tick();
     const pngs = ['wow-1', 'wow-2', 'wow-3', 'wow-4', 'wow-5', 'wow-team-PREVIEW'].map(n => [`clients/${B}/wow/${n}.png`, 'png']);
     await step('Ad Maker', {...Object.fromEntries(pngs), [`clients/${B}/wow/made.md`]: '# Made\n\nResult: PASSED\n\n## For Max\nAll 6 made.\n'});
-    await step('Page Builder', {[`pages/${B}/wow/page-check.md`]: '# WOW page for Test Plumbing: PASSED\n', [`pages/${B}/wow/index.html`]: '<html></html>', [`pages/${B}/wow/page-preview.jpg`]: 'x'});
+    await step('Page Builder', {[`pages/${B}/wow/page-check.md`]: '# WOW page for Test Plumbing: PASSED\n\n## Notes\n- Landing page section: shown (build 28, version A).\n', [`pages/${B}/wow/index.html`]: '<html></html>', [`pages/${B}/wow/page-preview.jpg`]: 'x'});
     await step('Outreach Writer', {[`outreach/${B}-emails.md`]: emailA});
     await step('Visual Check', {[`clients/${B}/wow/final-check.md`]: '# Final check\n\nResult: PASSED\n'});
     await p.tick();

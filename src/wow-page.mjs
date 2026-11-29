@@ -6,6 +6,7 @@
 // The approved explanations are fixed text; Page Builder fills in only the business's own facts.
 
 import {INTER_FACES} from './wow-ads.mjs';
+import {landingSection, LANDING_CSS} from './wow-landing.mjs';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 export const REPLY_EMAIL = 'dan@blueonehundred.com';
 // Build 22: a phone number never breaks across two lines ("(403)" / "625-6644" on the McCance page, 26 Nov).
@@ -42,7 +43,8 @@ export function wowPageWordProblems(words) {
 }
 
 // d: {name, town, since, ads: [{show, download, title, text}, {...}], current: {show, title, text}, preview: {show},
-//     situation, note?: {text}, more: [{show}], moreText, brand: {panel, accent, soft, highlight}}
+//     situation, note?: {text}, more: [{show}], moreText, brand: {panel, accent, soft, highlight},
+//     landing?: {adButton, goesTo, desktop, phone, why} (build 28, version A only)}
 export function wowPageHtml(d) {
   const C = d.brand, a1 = d.ads[0], a2 = d.ads[1];
   // Build 26: Facebook's own button bar under a new ad, as it shows in the feed (the button is never drawn on the picture).
@@ -114,6 +116,7 @@ h2{font-size:30px;line-height:1.2;margin-bottom:10px;font-weight:800}
 .reply{display:inline-block;background:${C.highlight};color:var(--ink);font-weight:800;font-size:22px;text-decoration:none;padding:18px 36px;border-radius:14px}
 footer{padding:28px 0 40px;color:var(--muted);font-size:14px}
 img{-webkit-user-drag:none}
+${d.landing ? LANDING_CSS : ''}
 @media (max-width:820px){.mark.m5{right:-34px}header h1{white-space:normal}header p .big{font-size:21px}.grid3,.pair,.why,.anat{grid-template-columns:1fr}.anat figure{padding:0 34px}.mark{width:28px;height:28px;margin-top:-14px;font-size:15px}header h1{font-size:32px}h2{font-size:25px}body{font-size:17px}.more img{width:100px;height:100px}}
 </style></head><body>
 
@@ -142,7 +145,7 @@ ${d.anatomy ? `<section><div class="wrap">
     <p class="short">And 20 words or fewer on the picture, so it reads in a second on a phone. Big advertisers that test many ads on Facebook keep theirs this short too.</p></div>
   </div>
 </div></section>
-` : ''}<section><div class="wrap">
+` : ''}${d.landing ? landingSection(d.landing, esc) : ''}<section><div class="wrap">
   <h2>The same ad, with one of your team in it</h2>
   <p class="lead">This is what new ad 1 looks like with a person doing the work${d.insteadOf ? ` instead of ${esc(d.insteadOf)}` : ''}.</p>
   <div class="pair">
