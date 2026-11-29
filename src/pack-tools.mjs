@@ -277,6 +277,8 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
   // Max build 14 (25 Nov 2026): the WOW page (decision 94; design and words approved by Tavin 12:46).
   const shortText = n => z.string().min(1).max(n);
   const teamPic = z.string().min(1).max(300).regex(/\.(png|jpe?g)$/i, 'a .png or .jpg file');
+  // Build 28: a review for the landing page draft, word for word, with who wrote it, where and when ("Kathy B., Google, July 2026").
+  const review = n => z.object({quote: shortText(n), who: shortText(60), stars: z.number().int().min(1).max(5).default(5)});
   register('make_wow_page', 'Make the private WOW page for one business (decision 94): their current ad beside the 2 new ads (with downloads); "why the new ads look like this" (new ad 1 with 5 numbered points, made by the tool from ad 1\'s own words in choices.json); new ad 1 beside the same ad with the stand-in technician (never a download) with the approved reasons why a team photo is better and why it cannot be downloaded; an optional "one thing we noticed" note (only a fact you have checked); for version A only, "where your ad sends people, and a page made for it" (give "landing": a draft page for new ad 1, drawn as pictures, with 5 numbered reasons); 1 to 3 more designs shown small and blurred; one ask: reply to Dan. The layout and the explanations are fixed (approved by Tavin); you give only this business\'s facts. Writes pages/<business>/wow/index.html with its files, page-preview.jpg, page-preview-phone.jpg and page-check.md. Never publishes.',
     {business: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).describe('Folder name, e.g. "mccance-plumbing"'),
      name: shortText(70).describe('Business name as they write it, e.g. "McCance Plumbing & Heating"'), shortName: z.string().max(30).optional().describe('For the email subject, e.g. "McCance"'),
@@ -291,15 +293,22 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
      more: z.array(teamPic).min(1).max(3).describe('The other made ads (shown blurred)'), moreText: shortText(260),
      // Build 28: version A only. The draft takes ad 1's own headline, proof and photo from choices.json.
      landing: z.object({adButton: shortText(24).describe('The button words on their CURRENT ad, e.g. "Book now" (leads file or current-ads)'),
-       goesTo: shortText(140).describe('Where that button takes people today, checked on their site, finishing the sentence "they land on ...", e.g. "your home page, where the first button is Get Your Free Estimate, further down"'),
-       action: shortText(32).describe('What the draft page\'s one button says: what their ad\'s button promises, e.g. "Book your clean" or "Get a free quote"'),
+       goesTo: shortText(140).describe('Where that button takes people today, checked on their site, finishing the sentence "they land on ...", e.g. "your home page, where the first button is Get Your Free Estimate, further down the page"'),
+       action: shortText(32).describe('What the draft page\'s main button says: what their ad\'s button promises, e.g. "Book your eavestrough clean" or "Get a free quote"'),
        phone: shortText(24).describe('The phone number they publish (facts.md "## Phone numbers")'),
-       trust: z.array(z.string().min(1).max(60)).max(3).optional().describe('Up to 3 short facts from their own site, word for word, e.g. "Serving Ottawa since 2007"'),
-       review: z.object({quote: shortText(160), who: shortText(40)}).optional().describe('One review from reviews.md, word for word, and who wrote it with the date, e.g. "Jane D., Google, Oct 2026"'),
+       heroReview: review(160).describe('The review shown beside the button: short, about this very job, 5 stars, word for word (whole sentences) from reviews.md'),
+       reviews: z.array(review(260)).min(2).max(3).describe('2 or 3 more reviews about this job, 5 stars, from the last 6 months, word for word (whole sentences), each different from heroReview'),
+       badges: z.array(z.string().min(1).max(50)).min(1).max(5).describe('Short trust badges, each from facts.md or reviews.md: their Google rating, years ("Serving Ottawa since 2007"), an award in their own words, licensed or insured if they say so'),
+       guarantee: z.object({title: shortText(40), text: shortText(240)}).optional().describe('Their own guarantee, word for word in text (facts.md), only if they publish one'),
+       steps: z.array(shortText(90)).length(3).optional().describe('How it works in 3 steps, only from their own site\'s words'),
+       work: z.array(teamPic).max(3).optional().describe('Up to 3 of their own job photos (clients/<business>/photos/), best first: a before and after if they have one; not ad 1\'s photo'),
+       underButton: z.string().max(60).optional().describe('One line under the form from their own words, e.g. "Free estimate, no obligation", only if they offer it'),
        area: z.string().max(80).optional().describe('Their service area in their own words')}).optional()
        .describe('VERSION A ONLY: "Where your ad sends people, and a page made for it". Leave out for version B.')},
     async (d) => {
-      const toFix = [...wowPageWordProblems({...d, brand: undefined})], notes = [];
+      const ours = d.landing ? {...d.landing, heroReview: undefined, reviews: undefined} : undefined;
+      // Build 28: customers' review words are theirs, word for word; only the dash rule applies to them.
+      const toFix = [...wowPageWordProblems({...d, brand: undefined, landing: ours}), ...(d.landing && /[–—]/.test(JSON.stringify([d.landing.heroReview, d.landing.reviews])) ? ['A review on the landing page draft has an em or en dash; write it as a comma or hyphen, as facts.md does with [dash].'] : [])], notes = [];
       if (!/-PREVIEW\.png$/i.test(d.preview.file)) toFix.push('The preview must be the -PREVIEW.png file make_wow_ad made (it carries the band).');
       const used = [d.current.file, ...d.ads.map(a => a.file), d.preview.file, ...d.more];
       if (new Set(used).size !== used.length) toFix.push('The same file is used twice; the 2 ads, the preview and the more designs must all be different files.');
@@ -334,21 +343,29 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
       let landing = null;
       if (d.landing) {
         let ad1 = null; try { const name = d.ads[0].file.split('/').pop().replace(/\.png$/i, ''); ad1 = landingFromAd(choiceAds.find(a => a.name === name)); } catch {}
-        const words = wowPageWordProblems(d.landing);
+        const words = [];
         if (!ad1) toFix.push('The landing page draft needs new ad 1 in choices.json (its headline), and it could not be read.');
         else if (words.length) toFix.push(...words.map(w => 'Landing page draft: ' + w));
         else {
+          const pic = async (f, max) => { const raw = await readFile(await teamFolder.target(null, f)); return imageDataUrl(shrinkImage ? await shrinkImage(raw, max, 85) : raw, shrinkImage ? 'x.jpg' : f); };
           let photo = '';
-          if (ad1.photo) { try { const raw = await readFile(await teamFolder.target(null, ad1.photo)); photo = imageDataUrl(shrinkImage ? await shrinkImage(raw, 1800, 85) : raw, shrinkImage ? 'x.jpg' : ad1.photo); } catch { notes.push(`The landing page draft has no photo: ${ad1.photo} could not be read.`); } }
-          await teamFolder.writeBytes(null, `${dir}/_landing.html`, Buffer.from(landingHtml({name: d.name, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, trust: d.landing.trust, review: d.landing.review, area: d.landing.area, photo})));
+          if (ad1.photo) { try { photo = await pic(ad1.photo, 1800); } catch { notes.push(`The landing page draft has no hero photo: ${ad1.photo} could not be read.`); } }
+          const work = [];
+          for (const f of d.landing.work || []) { if (f === ad1.photo) { toFix.push(`Landing page draft: ${f} is already ad 1's photo; choose other job photos for "work".`); continue; } try { work.push(await pic(f, 900)); } catch { toFix.push(`Landing page draft: ${f} does not exist.`); } }
+          const quotes = [d.landing.heroReview, ...d.landing.reviews].map(r => r.quote.trim());
+          if (new Set(quotes).size !== quotes.length) toFix.push('Landing page draft: the same review is used twice; heroReview and each of reviews must be different.');
+          const L = {name: d.name, town: d.town, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, underButton: d.landing.underButton, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, steps: d.landing.steps, area: d.landing.area, photo, work};
+          await teamFolder.writeBytes(null, `${dir}/_landing.html`, Buffer.from(landingHtml(L)));
           const lf = await teamFolder.target(null, `${dir}/_landing.html`), H = '(()=>({height:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>window.innerWidth+1}))()';
           try {
-            const desk = await renderPage({file: lf, width: 1280, height: 800, root: teamFolder.root(), signal, quality: 80});
-            const {result: m} = await renderPage({file: lf, width: 390, height: 900, root: teamFolder.root(), signal, script: H, quality: 60});
-            if (m?.overflow) toFix.push('The landing page draft sticks out sideways on a phone.');
-            const ph = await renderPage({file: lf, width: 390, height: Math.min(4000, Math.max(900, m?.height || 900)), root: teamFolder.root(), signal, quality: 80});
-            landing = {adButton: d.landing.adButton, goesTo: d.landing.goesTo, desktop: await put('files/landing-desktop.jpg', desk.jpeg), phone: await put('files/landing-phone.jpg', ph.jpeg),
-              why: landingWhy({adButton: d.landing.adButton, action: d.landing.action, headline: ad1.headline, proof: ad1.proof, phone: d.landing.phone})};
+            const shots = {};
+            for (const [k, width] of [['desktop', 1280], ['phone', 390]]) {
+              const {result: m} = await renderPage({file: lf, width, height: 900, root: teamFolder.root(), signal, script: H, quality: 60});
+              if (m?.overflow) toFix.push(`The landing page draft sticks out sideways on ${k === 'phone' ? 'a phone' : 'a computer'}.`);
+              shots[k] = (await renderPage({file: lf, width, height: Math.min(7000, Math.max(900, m?.height || 900)), root: teamFolder.root(), signal, quality: 80})).jpeg;
+            }
+            landing = {adButton: d.landing.adButton, goesTo: d.landing.goesTo, desktop: await put('files/landing-desktop.jpg', shots.desktop), phone: await put('files/landing-phone.jpg', shots.phone),
+              why: landingWhy({adButton: d.landing.adButton, action: d.landing.action, headline: ad1.headline, proof: ad1.proof, phone: d.landing.phone, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, work: work.length})};
           } catch (error) { toFix.push(`The landing page draft could not be drawn (${String(error.message || error).slice(0, 120)}).`); }
           await rm(lf, {force: true});
         }
