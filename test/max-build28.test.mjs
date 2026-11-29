@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join, dirname, resolve} from 'node:path';
 import {z} from 'zod';
 import {registerPackTools} from '../src/pack-tools.mjs';
-import {landingFromAd, landingHtml, landingWhy} from '../src/wow-landing.mjs';
+import {landingFromAd, landingHtml, landingWhy, heroPos} from '../src/wow-landing.mjs';
 import {Pipelines, localDate} from '../src/pipeline.mjs';
 import {TeamFolder} from '../src/team-folder.mjs';
 import {WOW_STEPS, WOW_BOTS} from '../src/wow-run.mjs';
@@ -17,7 +17,9 @@ const ad1 = {name: 'a', layout: 'problem-fix', headline: 'Blocked drain?\n**Clea
 
 test('Max build 28: the landing page draft takes ad 1\'s own words; the why points quote them', () => {
   const L = landingFromAd(ad1);
-  assert.deepEqual(L, {headline: ['Blocked drain?', 'Cleared today.'], proof: '4.9 ★ from 120 Google reviews', button: 'Book now', photo: 'clients/m/photos/p.png'});
+  assert.deepEqual(L, {headline: ['Blocked drain?', 'Cleared today.'], proof: '4.9 ★ from 120 Google reviews', button: 'Book now', photo: 'clients/m/photos/p.png', focus: '50% 35%'});
+  assert.equal(landingFromAd({...ad1, show: '0% 10% 90% 80%'}).focus, '45% 45%', 'the hero photo is centred on what ad 1 shows');
+  assert.equal(heroPos('45% 45%'), '0% 33%', 'on a computer the subject sits between the words and the form, a little higher'); assert.equal(heroPos('90% 20%'), '100% 8%');
   const R = {quote: 'Fast and tidy.', who: 'A. Tester, Google, Oct 2026', stars: 5};
   const html = landingHtml({name: 'Test Co', town: 'Testtown', brand, headline: L.headline, proof: L.proof, action: 'Book your drain clear', phone: '555 0100', heroReview: R,
     reviews: [{quote: 'Came the same day.', who: 'B. Tester, Google, Sep 2026'}, {quote: 'Great work.', who: 'C. Tester, Google, Aug 2026'}], badges: ['Since 2001', 'Licensed and insured'],
