@@ -354,7 +354,7 @@ export function registerPackTools({register, text, teamFolder, renderPage, rende
           for (const f of d.landing.work || []) { if (f === ad1.photo) { toFix.push(`Landing page draft: ${f} is already ad 1's photo; choose other job photos for "work".`); continue; } try { work.push(await pic(f, 900)); } catch { toFix.push(`Landing page draft: ${f} does not exist.`); } }
           const quotes = [d.landing.heroReview, ...d.landing.reviews].map(r => r.quote.trim());
           if (new Set(quotes).size !== quotes.length) toFix.push('Landing page draft: the same review is used twice; heroReview and each of reviews must be different.');
-          const L = {name: d.name, town: d.town, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, underButton: d.landing.underButton, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, steps: d.landing.steps, area: d.landing.area, photo, work};
+          const L = {name: d.name, town: d.town, brand: C, headline: ad1.headline, proof: ad1.proof, action: d.landing.action, phone: d.landing.phone, underButton: d.landing.underButton, heroReview: d.landing.heroReview, reviews: d.landing.reviews, badges: d.landing.badges, guarantee: d.landing.guarantee, steps: d.landing.steps, area: d.landing.area, photo, focus: ad1.focus, work};
           await teamFolder.writeBytes(null, `${dir}/_landing.html`, Buffer.from(landingHtml(L)));
           const lf = await teamFolder.target(null, `${dir}/_landing.html`), H = '(()=>({height:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>window.innerWidth+1}))()';
           try {

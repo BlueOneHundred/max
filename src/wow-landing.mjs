@@ -5,7 +5,7 @@
 // a short form (3 boxes) and the phone number; rating, award and guarantee badges; 3 real reviews with names and dates;
 // their own work photos; how it works (if they publish it); their guarantee; the button again at the end; no menu.
 // Drawn by code and shown only as pictures marked "Draft idea, not live": never a live page in the business's name.
-import {INTER_FACES} from './wow-ads.mjs';
+import {INTER_FACES, parseShow} from './wow-ads.mjs';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const plain = s => String(s ?? '').replace(/\*\*/g, '').replace(/\\n/g, '\n');
@@ -17,13 +17,15 @@ export function landingFromAd(ad) {
   const lines = plain(ad.headline || [ad.kicker, ad.headline].filter(Boolean).join('\n')).split('\n').map(l => l.trim()).filter(Boolean);
   const proof = plain(ad.proof || (ad.proofBig ? `${ad.proofBig} ${ad.proofText || ''}` : '')).trim();
   if (!lines.length) return null;
-  return {headline: lines, proof, button: plain(ad.button).trim(), photo: ad.photo || ''};
+  // Tavin 08:42: the hero photo is centred on what ad 1 shows (its "show" box), never covered by a gradient.
+  const b = parseShow(ad.show), focus = b ? `${Math.round((b.x1 + b.x2) / 2)}% ${Math.round((b.y1 + b.y2) / 2)}%` : '50% 35%';
+  return {headline: lines, proof, button: plain(ad.button).trim(), photo: ad.photo || '', focus};
 }
 
 // The draft page itself (drawn, then photographed for the WOW page).
 // d: {name, town?, brand: {panel, accent, soft, highlight}, headline: [lines], proof, action, phone, underButton?,
 //     heroReview: {quote, who, stars?}, reviews: [{quote, who, stars?}], badges: [..], guarantee?: {title, text}, steps?: [3],
-//     area?, photo? (data url), work?: [data urls]}
+//     area?, photo? (data url), focus? ("x% y%" from ad 1's show box), work?: [data urls]}
 export function landingHtml(d) {
   const C = d.brand, [first, ...rest] = d.headline, hi = C.highlight || '#FFD84D';
   // The ad's proof often carries its own star ("4.9 ★ from 120 reviews"): shown once, after the 5 stars.
@@ -41,7 +43,7 @@ body{font-family:Inter,system-ui,Arial,sans-serif;color:${C.panel};background:#f
 .bar .r{display:none;font-size:14px;font-weight:700;color:#5b6770}.bar .r i{font-style:normal;color:#F5A623}
 .call{flex:none;background:${C.panel};color:#fff;font-weight:800;font-size:14px;padding:10px 14px;border-radius:9px;white-space:nowrap}
 .hero{position:relative;background:${C.panel};color:#fff}
-.hero .bg{height:240px;background:#334 center/cover no-repeat}
+.hero .bg{height:250px;background:#334 50% 35%/cover no-repeat}
 .hero .in{padding:24px 20px 28px}
 h1{font-size:32px;line-height:1.08;font-weight:800;letter-spacing:-.5px}h1 span{display:block;color:${hi}}
 .rate{display:flex;align-items:center;gap:8px;margin:14px 0 0;font-weight:700;font-size:16px}.rate i{font-style:normal;color:#F5A623;letter-spacing:1px}
@@ -52,38 +54,36 @@ h1{font-size:32px;line-height:1.08;font-weight:800;letter-spacing:-.5px}h1 span{
 .form{background:#fff;color:${C.panel};border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 .form h3{font-size:20px;margin-bottom:12px}.f{border:1.5px solid #cfd6db;border-radius:9px;padding:12px;color:#7b868e;font-size:15px;margin-bottom:10px}.f.tall{height:70px}
 .form .cta{margin-top:4px;font-size:17px;padding:15px 12px}.or{margin-top:12px;text-align:center;font-size:15px;color:#4b5a63}.ub{margin-top:6px;text-align:center;font-size:13px;color:#5b6770}
-.mform{padding:22px 18px;background:${C.soft}}
+.band{padding:22px 18px;background:${C.soft};display:grid;gap:18px}
 .badges{display:flex;flex-wrap:wrap;gap:10px;padding:20px 18px;background:#fff;border-bottom:1px solid #e3e7ea}
 .badge{display:flex;align-items:center;gap:8px;border:1.5px solid #dfe5e9;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px}.badge:before{content:"\\2713";color:${C.accent};font-weight:900}
 section{padding:30px 18px}h2{font-size:25px;line-height:1.15;font-weight:800;margin-bottom:16px}
 .rvs{display:grid;gap:14px}.rv{margin:0}.rv .st{color:#F5A623;letter-spacing:2px;font-size:16px}.rv blockquote{font-size:16px;font-weight:600;margin:6px 0}.rv figcaption{font-size:13px;color:#5b6770}
 .rvs .rv{background:#f6f8f9;border-radius:14px;padding:18px}
-.work{display:grid;grid-template-columns:1fr 1fr;gap:10px}.work div{aspect-ratio:1/1;border-radius:12px;background:#dde center/cover no-repeat}.work div:first-child:nth-last-child(odd){grid-column:1/-1;aspect-ratio:16/10}
+.work{display:grid;grid-template-columns:1fr 1fr;gap:10px}.work div{aspect-ratio:1/1;border-radius:12px;background:#dde 50% 15%/cover no-repeat}.work div:first-child:nth-last-child(odd){grid-column:1/-1;aspect-ratio:16/10}
 .steps{display:grid;gap:14px;counter-reset:s}.steps div{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;font-weight:600;font-size:16px}.steps div:before{counter-increment:s;content:counter(s);width:34px;height:34px;border-radius:50%;background:${C.accent};color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
-.guar{display:flex;gap:16px;align-items:flex-start;background:${C.soft};border-radius:16px;padding:20px}.guar .seal{flex:none;width:58px;height:58px;border-radius:50%;background:${C.accent};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:26px}.guar h3{font-size:19px;margin-bottom:4px}.guar p{font-size:15px}
+.guar{display:flex;gap:16px;align-items:flex-start;background:#fff;border-radius:16px;padding:20px;border:1.5px solid #dfe5e9}.band .gh{font-size:15px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:${C.accent};margin-bottom:10px}.guar .seal{flex:none;width:58px;height:58px;border-radius:50%;background:${C.accent};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:26px}.guar h3{font-size:19px;margin-bottom:4px}.guar p{font-size:15px}
 .end{background:${C.panel};color:#fff;text-align:center;padding:34px 18px}.end h2{color:#fff}.end p{margin-top:12px;font-size:15px;opacity:.85}
 @media (min-width:900px){
 .bar{padding:14px 48px}.bar .r{display:block}
-.hero{display:grid;grid-template-columns:1fr 400px;gap:48px;align-items:center;padding:56px 48px;min-height:600px;overflow:hidden}
-.hero .bg{position:absolute;inset:0;height:auto}.hero .bg:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,${C.panel} 0%,${C.panel}e6 38%,${C.panel}66 70%,${C.panel}33 100%)}
-.hero .in,.hero .form{position:relative}.hero .in{padding:0}h1{font-size:54px}.hero .go,.mform{display:none}
+.hero{display:grid;grid-template-columns:1fr 1fr;min-height:580px}
+.hero .bg{order:2;height:auto;min-height:580px}.hero .in{order:1;padding:56px 48px;align-self:center}h1{font-size:50px}.hero .go{display:inline-block;margin-top:24px}.hero .go .cta{display:inline-block;width:auto;padding:17px 34px}
+.band{grid-template-columns:420px 1fr;gap:48px;align-items:center;padding:48px max(48px,calc((100% - 1084px) / 2))}.band.solo{grid-template-columns:460px;justify-content:center}.band .guar{padding:28px}.band .guar h3{font-size:22px}.band .guar p{font-size:17px}.band .guar .seal{width:70px;height:70px;font-size:32px}
 .badges{justify-content:center;padding:22px 48px}section{padding:52px 48px;max-width:1180px;margin:0 auto}h2{font-size:32px}
 .rvs{grid-template-columns:repeat(3,1fr)}.work{grid-template-columns:repeat(3,1fr)}.work div:first-child:nth-last-child(odd){grid-column:auto;aspect-ratio:1/1}
-.steps{grid-template-columns:1fr}.twin{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}.twin>div:only-child{grid-column:1/-1;max-width:760px}}
-@media (max-width:899px){.hero .form{display:none}}
+.steps{grid-template-columns:repeat(3,1fr)}}
 </style></head><body>
 <div class="bar"><div><b>${esc(d.name)}</b>${d.town ? `<small>${esc(d.town)}</small>` : ''}</div>${proof ? `<span class="r"><i>★★★★★</i> ${esc(proof)}</span>` : ''}<span class="call">Call ${esc(d.phone)}</span></div>
-<div class="hero"><div class="bg"${d.photo ? ` style="background-image:url('${d.photo}')"` : ''}></div>
+<div class="hero"><div class="bg"${d.photo ? ` style="background-image:url('${d.photo}');background-position:${d.focus || '50% 35%'}"` : ''}></div>
 <div class="in"><h1>${esc(first)}${rest.map(l => `<span>${esc(l)}</span>`).join('')}</h1>
 ${proof ? `<div class="rate"><i>★★★★★</i> ${esc(proof)}</div>` : ''}
 ${d.heroReview ? review(d.heroReview) : ''}
-<span class="go">${cta('full')}</span></div>
-${form}</div>
-<div class="mform">${form}</div>
+<span class="go">${cta('full')}</span></div></div>
 ${d.badges?.length ? `<div class="badges">${d.badges.map(b => `<span class="badge">${esc(b)}</span>`).join('')}</div>` : ''}
+<div class="band${d.guarantee ? '' : ' solo'}">${form}${d.guarantee ? `<div><div class="gh">Our guarantee</div><div class="guar"><span class="seal">✓</span><div><h3>${esc(d.guarantee.title)}</h3><p>${esc(d.guarantee.text)}</p></div></div></div>` : ''}</div>
 ${d.reviews?.length ? `<section><h2>What customers${d.town ? ` in ${esc(d.town)}` : ''} say</h2><div class="rvs">${d.reviews.map(review).join('')}</div></section>` : ''}
 ${d.work?.length ? `<section><h2>Real jobs, by our own team</h2><div class="work">${d.work.map(w => `<div style="background-image:url('${w}')"></div>`).join('')}</div></section>` : ''}
-${d.steps?.length || d.guarantee ? `<section class="twin">${d.steps?.length ? `<div><h2>How it works</h2><div class="steps">${d.steps.map(s => `<div>${esc(s)}</div>`).join('')}</div></div>` : ''}${d.guarantee ? `<div><h2>Our guarantee</h2><div class="guar"><span class="seal">✓</span><div><h3>${esc(d.guarantee.title)}</h3><p>${esc(d.guarantee.text)}</p></div></div></div>` : ''}</section>` : ''}
+${d.steps?.length ? `<section><h2>How it works</h2><div class="steps">${d.steps.map(s => `<div>${esc(s)}</div>`).join('')}</div></section>` : ''}
 <div class="end"><h2>${esc(d.headline.join(' '))}</h2>${cta()}<p>Or call ${esc(d.phone)}${d.area ? ` · ${esc(d.area)}` : ''}</p></div>
 </body></html>`;
 }
